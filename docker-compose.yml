@@ -1,0 +1,45 @@
+x-api: &api
+  image: slatemesh-api
+  env_file: .env
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run python scripts/setup.py}
+    volumes: [boards:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      retries: 20
+  migrate:
+    pull_policy: never
+    <<: *api
+    command: alembic upgrade head
+  backend-1:
+    <<: *api
+    environment: {INSTANCE: one}
+    build: ./backend
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  backend-2:
+    pull_policy: never
+    <<: *api
+    environment: {INSTANCE: two}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  nginx:
+    build: ./frontend
+    depends_on: [backend-1,backend-2]
+    ports: ["127.0.0.1:8080:80"]
+    volumes: ["./nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+volumes:
+  boards:

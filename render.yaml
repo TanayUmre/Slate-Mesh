@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: slate-mesh-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health/ready
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: ORIGINS
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INSTANCE
+        value: cloud-one
