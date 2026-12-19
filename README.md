@@ -8,6 +8,8 @@ A private multiplayer whiteboard built around an ordered PostgreSQL event log. D
 
 ## Quick Windows demo with SQLite
 
+Double-click **Stop-Slate.cmd** to shut down the local SQLite server, even when it runs in the background. Wait for shutdown to finish before running **Start-Slate.cmd** again. This preserves saved boards and leaves Docker services on port 8080 alone.
+
 Double-click **Start-Slate.cmd** and keep the window open. Visit [localhost:8090](http://localhost:8090) in Edge and Chrome or two separate browser profiles. Register different accounts. Create a board in the first window, open Share and copy the room code. In the second window choose Join room, then enter the code and the room password. Draw in both windows and refresh to check persistence. Press Ctrl+C in the launcher window to stop.
 
 This mode uses one loopback-only server, a single serialized SQLite connection and in-process broadcasts and rate limits. It needs no running Docker, Redis or PostgreSQL services. Accounts, memberships and drawings live in `local-data/slate.sqlite3`, separate from port 8080. Open the file read-only in a SQLite viewer. Keep the local-data directory private, including signing.key. Test runs create disposable accounts and boards. To inspect revisions, run this query.
