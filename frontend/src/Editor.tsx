@@ -15,6 +15,7 @@ import {
   MousePointer2,
   Hand,
   Pencil,
+  Eraser,
   Square,
   Circle,
   Minus,
@@ -40,6 +41,7 @@ const tools = {
   arrow: MoveUpRight,
   text: Type,
   sticky: StickyNote,
+  eraser:Eraser,
 };
 function graphic({ object_type: k, data: d }: Shape) {
   const props = { stroke: d.color, strokeWidth: d.stroke };
@@ -153,6 +155,18 @@ export default function Editor({
       select("");
     }
   }
+  function erase(e:Konva.KonvaEventObject<PointerEvent>) {
+    if (!editable) return;
+    const id = e.target.parent?.id();
+    if (!id) return;
+    const obj = objects.find((o)=>o.id===id);
+    if (!obj) return;
+    send({
+      type: "object.delete",
+      id: obj.id,
+      version: obj.version,
+    });
+  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (!share && e.key === "Delete") remove();
@@ -165,6 +179,10 @@ export default function Editor({
   }
   function down(e: Konva.KonvaEventObject<PointerEvent>) {
     if (!editable || active === "pan") return;
+    if (active === "eraser") {
+      erase(e);
+      return;
+    }
     if (active === "select") {
       if (e.target === stage.current) select("");
       else if (e.target.parent?.id()) select(e.target.parent.id());
