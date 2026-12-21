@@ -46,6 +46,9 @@ Register with a unique email, a 3–32 character username using letters, digits 
 | Shift-click, Ctrl-click or Command-click | Add or remove a selection member. |
 | Drag from empty space | Select objects whose bounding boxes intersect the rectangle. Hold Shift to extend. |
 | Drag a selected object | Move the selection together. |
+| Ctrl+C and Ctrl+V | Copy selected objects and paste an offset, selected copy. A group paste is one undo step. Command works on macOS. |
+| Ctrl+A | Switch to Select and select every object on the board. Selection leaves undo and redo history unchanged. |
+| Ctrl+X | Cut the selection in one undo step. Ctrl+V pastes it at the original position first. Later pastes are offset. Oversized cuts leave the board unchanged. |
 | Delete, Backspace or the trash button | Delete the selection. |
 | Ctrl+Z | Undo your last committed edit on this board. |
 | Ctrl+Y or Ctrl+Shift+Z | Redo your last undo. Command also works on macOS. |
@@ -57,6 +60,8 @@ History is personal to each account and board, including across refreshes. Other
 A pen cut previews locally and commits on release. Reload older tabs after updating the server so they understand grouped changes and gaps. Very large edits split into batches, each with its own conflict check and undo step.
 
 ## Inside a board
+
+Copied drawings stay in memory in the current board tab until you leave or refresh. Repeated pastes move diagonally by 24 screen pixels each time at a fixed zoom. Each paste must fit one batch of up to 500 objects and one 64 KiB message.
 
 - Draw freehand, rectangles, circles or ellipses, lines, arrows, text and sticky notes. Select and drag to move. Drag a handle to resize, double-click text to change it, or press Delete. Pan with the hand and zoom with the wheel or buttons. Export the drawing to PNG.
 - The dashboard lists owned and shared boards by latest activity. The owner can rename, delete, lock new joins, rotate credentials, change roles or revoke access. Changing a password preserves existing grants.

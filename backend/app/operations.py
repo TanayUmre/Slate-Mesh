@@ -97,51 +97,85 @@ class HistoryCommand(Input):
     operation_id: UUID
 
 
-async def history_edit(db, board_id, actor, command):
-    """Reconstruct this actor's stacks under the board write lock."""
-    undo, redo = [], []
-    # Each ID tracks the logical edit, current physical version and contents.
-    # Even deleted objects keep a logical edit to protect against ID reuse.
-    state = {}
-    rows = await db.stream(
-        text(
-            "select revision,actor_id,payload from board_events "
-            "where board_id=:board order by revision"
-        ),
-        {"board": board_id},
-    )
-    async for revision, author, payload in rows:
+class PersonalHistory:
+    """Track logical edits, retaining drawing data only for actual commands."""
+
+    def __init__(self, actor, *, keep_data=False):
+        self.actor = str(actor)
+        self.keep_data = keep_data
+        self.undo = []
+        self.redo = []
+        self.state = {}
+        self.revision = 0
+
+    async def catch_up(self, db, board_id, through):
+        if through <= self.revision:
+            return
+        rows = await db.stream(
+            text(
+                "select revision,actor_id,payload from board_events "
+                "where board_id=:board and revision>:start and revision<=:end order by revision"
+            ),
+            {"board": board_id, "start": self.revision, "end": through},
+        )
+        async for row in rows:
+            self.apply(*row)
+
+    def apply(self, revision, author, payload):
         changes = payload.get("changes", [payload])
         direction = payload.get("history")
-        if author == actor:
+        if str(author) == self.actor:
             if direction == "history.undo":
-                redo.append(undo.pop())
+                self.redo.append(self.undo.pop())
             elif direction == "history.redo":
-                undo.append(redo.pop())
+                self.undo.append(self.redo.pop())
             else:
-                before = {c["id"]: state.get(c["id"], (0, None, None)) for c in changes}
-                undo.append((revision, before, changes))
-                redo.clear()
+                before = {
+                    c["id"]: self.state.get(c["id"], (0, None, None)) for c in changes
+                }
+                self.undo.append(
+                    (revision, before, changes if self.keep_data else None)
+                )
+                self.redo.clear()
         for change in changes:
             key = change["id"]
             origin = payload["origins"][key] if direction else revision
-            content = None if change["type"] == "object.delete" else change
-            state[key] = (origin, revision, content)
+            content = (
+                change if self.keep_data and change["type"] != "object.delete" else None
+            )
+            self.state[key] = (origin, revision, content)
+        self.revision = revision
+
+    def available(self, reversing):
+        stack = self.undo if reversing else self.redo
+        if not stack:
+            return False
+        target, before, _ = stack[-1]
+        return all(
+            self.state[key][0] == (target if reversing else old[0])
+            for key, old in before.items()
+        )
+
+    def flags(self):
+        return dict(can_undo=self.available(True), can_redo=self.available(False))
+
+
+async def history_edit(db, board_id, actor, command, revision):
+    history = PersonalHistory(actor, keep_data=True)
+    await history.catch_up(db, board_id, revision)
 
     reversing = command.type == "history.undo"
-    stack = undo if reversing else redo
+    stack = history.undo if reversing else history.redo
     if not stack:
         raise Conflict("Nothing to undo" if reversing else "Nothing to redo")
+    if not history.available(reversing):
+        raise Conflict("Another edit affects this object. History action cancelled.")
     target, before, changes = stack[-1]
     result, origins = [], {}
     for change in changes:
         key = change["id"]
         previous, _, old = before[key]
-        origin, version, current = state[key]
-        if origin != (target if reversing else previous):
-            raise Conflict(
-                "Another edit affects this object. History action cancelled."
-            )
+        _, version, current = history.state[key]
         desired = (
             old
             if reversing
@@ -211,7 +245,7 @@ async def commit(b, u, msg):
             return prior.revision, None
         rev = board.current_revision + 1
         if isinstance(msg, HistoryCommand):
-            changes, payload = await history_edit(db, b, u, msg)
+            changes, payload = await history_edit(db, b, u, msg, board.current_revision)
         else:
             changes = msg.changes if isinstance(msg, Batch) else [msg]
         for change in changes:

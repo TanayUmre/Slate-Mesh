@@ -11,7 +11,14 @@ from .auth import Input, decode, one
 from .boards import access, history, snapshot
 from .bus import offer, publish, rooms
 from .core import Session, instance, origins
-from .operations import Batch, Conflict, HistoryCommand, Operation, commit
+from .operations import (
+    Batch,
+    Conflict,
+    HistoryCommand,
+    Operation,
+    PersonalHistory,
+    commit,
+)
 
 router = APIRouter()
 
@@ -49,6 +56,7 @@ async def presence(ws, q, b, u, token):
 
 
 async def sender(ws, q, b, u, token):
+    personal = ws.state.personal
     while True:
         try:
             event = await asyncio.wait_for(q.get(), 5)
@@ -59,6 +67,20 @@ async def sender(ws, q, b, u, token):
             board, role = await access(db, b, u)
             if event["type"] == "pong":
                 event = dict(event, revision=board.current_revision, role=role)
+            elif event["type"] in ("board.event", "board.state"):
+                if (
+                    event["type"] == "board.event"
+                    and event["revision"] == personal.revision + 1
+                ):
+                    personal.apply(
+                        event["revision"], event["actor_id"], event["payload"]
+                    )
+                else:
+                    await personal.catch_up(db, b, event["revision"])
+                # The original event is shared by all subscribers.
+                event = dict(
+                    event, history_revision=personal.revision, **personal.flags()
+                )
         await asyncio.wait_for(ws.send_json(jsonable_encoder(event)), 5)
 
 
@@ -134,6 +156,11 @@ async def socket(ws: WebSocket, b: UUID):
             user = await one(db, "select username from users where id=:u", u=u)
             rooms.setdefault(b, {})[ws] = q
             state = await snapshot(db, b, board)
+            ws.state.personal = PersonalHistory(u)
+            await ws.state.personal.catch_up(db, b, board.current_revision)
+            state.update(
+                history_revision=board.current_revision, **ws.state.personal.flags()
+            )
         await ws.send_json(
             dict(
                 type="auth.success",

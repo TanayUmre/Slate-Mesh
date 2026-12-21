@@ -40,6 +40,8 @@ import {
   Type,
   StickyNote,
   Trash2,
+  Undo2,
+  Redo2,
   Plus,
   Download,
   ArrowLeft,
@@ -139,6 +141,8 @@ export default function Editor({
 }) {
   const {
     send,
+    canUndo,
+    canRedo,
     objects,
     revision,
     status,
@@ -147,6 +151,7 @@ export default function Editor({
     self,
     pending,
     notice,
+    notify,
   } = useBoard(board, exit);
   const [tool, choose] = useState("pen"),
     [color, paint] = useState("#30334c"),
@@ -169,6 +174,10 @@ export default function Editor({
     return () => observer.disconnect();
   }, []);
   const [selected, select] = useState<string[]>([]);
+  const clipboard = useRef<{
+    items: Pick<Shape, "object_type" | "data">[];
+    offset: number | null;
+  }>({ items: [], offset: 0 });
   const [editing, edit] = useState<Shape>();
   const [marquee, mark] = useState<Box>();
   const [brush, setBrush] = useState<Point>();
@@ -271,6 +280,79 @@ export default function Editor({
     }
     if (changed) showCuts(new Map(changes.current));
   }
+  function requestHistory(redo: boolean) {
+    if (!writable || draft || drag.current || sweep.current || moving.current)
+      return;
+    send({ type: redo ? "history.redo" : "history.undo" });
+  }
+  function clipboardOperation(changes: Change[]) {
+    // Keep each cut or paste in one undo step, reserving space for the operation ID.
+    if (!changes.length || changes.length > 500) return;
+    const op =
+      changes.length === 1 ? changes[0] : { type: "objects.edit", changes };
+    if (new TextEncoder().encode(JSON.stringify(op)).length <= 65536 - 64)
+      return op;
+  }
+  function copySelection(cut: boolean) {
+    const ids = new Set(selected);
+    // Preserve stacking order regardless of the order objects were selected.
+    const targets = objects.filter((o) => ids.has(o.id));
+    const items = targets.map(({ object_type, data }) => ({
+      object_type,
+      data,
+    }));
+    if (!items.length) return;
+    const snapshot = structuredClone(items);
+    if (cut) {
+      // A delete is smaller than a create. Check that the clipboard will fit
+      // on the first paste before removing anything from the board.
+      const restore = targets.map(({ id, object_type, data }) => ({
+        type: "object.create" as const,
+        id,
+        object_type,
+        data,
+      }));
+      const op = clipboardOperation(targets.map(deletion));
+      if (!op || !clipboardOperation(restore)) {
+        notify("Selection too large to cut. Select fewer objects.");
+        return;
+      }
+      if (!send(op)) return;
+      select([]);
+    }
+    clipboard.current = { items: snapshot, offset: cut ? null : 0 };
+    notify(
+      `${cut ? "Cut" : "Copied"} ${items.length} object${items.length === 1 ? "" : "s"}`,
+    );
+  }
+  function pasteSelection() {
+    const clip = clipboard.current;
+    if (!clip.items.length) return;
+    const offset = clip.offset === null ? 0 : clip.offset + 24 / zoom;
+    const changes = clip.items.map(({ object_type, data }) => ({
+      type: "object.create" as const,
+      id: crypto.randomUUID(),
+      object_type,
+      data: { ...data, x: data.x + offset, y: data.y + offset },
+    }));
+    if (
+      changes.some(
+        ({ data }) => Math.abs(data.x) > 100000 || Math.abs(data.y) > 100000,
+      )
+    ) {
+      notify("Paste would exceed the canvas bounds.");
+      return;
+    }
+    const op = clipboardOperation(changes);
+    if (!op) {
+      notify("Selection too large to paste at once. Copy fewer objects.");
+      return;
+    }
+    if (!send(op)) return;
+    clip.offset = offset;
+    choose("select");
+    select(changes.map((o) => o.id));
+  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
@@ -287,11 +369,10 @@ export default function Editor({
       if (
         (e.ctrlKey || e.metaKey) &&
         !e.altKey &&
-        (key === "z" || key === "y")
+        !e.shiftKey &&
+        (key === "a" || key === "c" || key === "x" || key === "v")
       ) {
-        e.preventDefault();
         if (
-          e.repeat ||
           !writable ||
           draft ||
           drag.current ||
@@ -299,9 +380,24 @@ export default function Editor({
           moving.current
         )
           return;
-        send({
-          type: key === "y" || e.shiftKey ? "history.redo" : "history.undo",
-        });
+        if ((key === "c" || key === "x") && !selected.length) return;
+        if (key === "v" && !clipboard.current.items.length) return;
+        e.preventDefault();
+        if (e.repeat) return;
+        if (key === "a") {
+          choose("select");
+          select(objects.map((o) => o.id));
+        } else if (key === "v") pasteSelection();
+        else copySelection(key === "x");
+        return;
+      }
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        (key === "z" || key === "y")
+      ) {
+        e.preventDefault();
+        if (!e.repeat) requestHistory(key === "y" || e.shiftKey);
         return;
       }
       if (e.key === "Escape") {
@@ -708,6 +804,22 @@ export default function Editor({
 
         {role !== "viewer" && (
           <div className="dock">
+            <button
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+              disabled={!writable || !canUndo || inMotion}
+              onClick={() => requestHistory(false)}
+            >
+              <Undo2 />
+            </button>
+            <button
+              title="Redo (Ctrl+Y)"
+              aria-label="Redo"
+              disabled={!writable || !canRedo || inMotion}
+              onClick={() => requestHistory(true)}
+            >
+              <Redo2 />
+            </button>
             {Object.entries(tools).map(([name, Icon]) => (
               <button
                 key={name}

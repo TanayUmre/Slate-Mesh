@@ -77,9 +77,16 @@ with sync_playwright() as pw:
     b.get_by_role("button", name="Join room").click()
     submit(b, "Join room", room_code=code, password=secret)
     live(0)
+    undo = a.get_by_role("button", name="Undo", exact=True)
+    redo = a.get_by_role("button", name="Redo", exact=True)
+    expect(undo).to_be_disabled()
+    expect(redo).to_be_disabled()
     tool("pen")
     drag(180, 300, 480, 300)
     live(1)
+    expect(undo).to_be_enabled()
+    expect(redo).to_be_disabled()
+    expect(b.get_by_role("button", name="Undo", exact=True)).to_be_disabled()
     tool("eraser")
     drag(330, 230, 330, 370, 1)
     live(2)
@@ -157,4 +164,122 @@ with sync_playwright() as pw:
     b.keyboard.press("Control+y")
     live(18)
     assert [o["object_type"] for o in state()] == ["circle"]
+    undo.click()
+    live(19)
+    expect(redo).to_be_enabled()
+    a.reload()
+    expect(redo).to_be_enabled()
+    redo.click()
+    live(20)
+    expect(redo).to_be_disabled()
+    other = b.get_by_role("button", name="Undo", exact=True)
+    other.click()
+    live(21)
+    expect(other).to_be_disabled()
+    expect(b.get_by_role("button", name="Redo", exact=True)).to_be_enabled()
+    assert state() == []
+    tool("rectangle")
+    drag(200, 300, 320, 400)
+    live(22)
+    original = state()[0]
+    tool("select")
+    a.mouse.click(240, 340)
+    a.keyboard.press("Control+c")
+    a.keyboard.press("Control+v")
+    live(23)
+    single = state()
+    assert len(single) == 2
+    clone = next(o for o in single if o["id"] != original["id"])
+    assert clone["data"]["x"] == original["data"]["x"] + 24
+    a.keyboard.press("Control+z")
+    live(24)
+    assert state() == [original]
+    a.keyboard.press("Control+y")
+    live(25)
+    assert {o["id"] for o in state()} == {original["id"], clone["id"]}
+    tool("sticky")
+    a.mouse.click(540, 320)
+    enter("Copy me")
+    live(26)
+    originals = state()
+    drag(120, 220, 820, 580)
+    a.keyboard.press("Control+c")
+    a.keyboard.press("Control+v")
+    live(27)
+    pasted = state()
+    assert len(pasted) == 6
+    copies = [o for o in pasted if o["version"] == 27]
+    assert len(copies) == 3
+    for src in originals:
+        d = src["data"]
+        assert any(
+            o["object_type"] == src["object_type"]
+            and o["data"] == dict(d, x=d["x"] + 24, y=d["y"] + 24)
+            for o in copies
+        )
+    undo.click()
+    live(28)
+    assert state() == originals
+    redo.click()
+    live(29)
+    assert {o["id"] for o in state()} == {o["id"] for o in pasted}
+    a.keyboard.press("Control+v")
+    live(30)
+    assert len(state()) == 9
+    a.keyboard.press("Delete")
+    live(31)
+    before_cut = state()
+    assert len(before_cut) == 6
+    tool("pen")
+    a.keyboard.press("Control+a")
+    expect(a.get_by_title("Delete selected")).to_be_enabled()
+    a.keyboard.press("Control+x")
+    live(32)
+    assert state() == []
+    a.keyboard.press("Control+z")
+    live(33)
+    assert {o["id"]: o["data"] for o in state()} == {
+        o["id"]: o["data"] for o in before_cut
+    }
+    a.keyboard.press("Control+a")
+    expect(redo).to_be_enabled()
+    a.keyboard.press("Control+y")
+    live(34)
+    assert state() == []
+    a.keyboard.press("Control+v")
+    live(35)
+    pasted = state()
+    assert len(pasted) == 6
+    assert not {o["id"] for o in pasted}.intersection(o["id"] for o in before_cut)
+
+    def contents(rows):
+        return sorted(
+            json.dumps([o["object_type"], o["data"]], sort_keys=True) for o in rows
+        )
+
+    assert contents(pasted) == contents(before_cut)
+    undo.click()
+    live(36)
+    assert state() == []
+    redo.click()
+    live(37)
+    assert contents(state()) == contents(before_cut)
+    a.mouse.click(1000, 600)
+    a.mouse.click(210, 310)
+    a.keyboard.press("Control+x")
+    live(38)
+    assert len(state()) == 5
+    undo.click()
+    live(39)
+    assert contents(state()) == contents(before_cut)
+    tool("text")
+    a.mouse.click(800, 500)
+    field = a.locator("textarea")
+    field.fill("Local text")
+    field.press("Control+a")
+    field.press("Control+x")
+    expect(field).to_have_value("")
+    field.press("Escape")
+    live(39)
+    assert contents(state()) == contents(before_cut)
     browser.close()

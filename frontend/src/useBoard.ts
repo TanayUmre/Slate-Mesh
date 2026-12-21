@@ -10,6 +10,12 @@ type Peer = {
 };
 export function useBoard(board: Board, exit: () => void) {
   const [objects, setObjects] = useState<Shape[]>([]),
+    [history, setHistory] = useState({
+      revision: -1,
+      undo: false,
+      redo: false,
+    }),
+    [acknowledged, setAcknowledged] = useState(0),
     [revision, setRev] = useState(0),
     [role, setRole] = useState(board.role),
     [status, setStatus] = useState("Connecting"),
@@ -53,6 +59,13 @@ export function useBoard(board: Board, exit: () => void) {
         const m = JSON.parse(e.data);
         last = Date.now();
         if (m.role) setRole(m.role);
+        if (m.type === "board.state" || m.type === "board.event") {
+          setHistory({
+            revision: m.history_revision,
+            undo: m.can_undo,
+            redo: m.can_redo,
+          });
+        }
         if (m.type === "auth.success") {
           self.current = m.user_id;
           setStatus("Loading " + m.instance);
@@ -77,7 +90,10 @@ export function useBoard(board: Board, exit: () => void) {
           if (m.type === "error") {
             setNotice(m.detail);
             ws.send('{"type":"board.sync"}');
-          } else if (m.revision > t.revision + 1) reconcile();
+          } else {
+            setAcknowledged((previous) => Math.max(previous, m.revision));
+            if (m.revision > t.revision + 1) reconcile();
+          }
         }
         if (m.type === "presence.update") {
           const prior = people.get(m.session);
@@ -156,8 +172,13 @@ export function useBoard(board: Board, exit: () => void) {
       setPending(queue.current.size);
     }
     ws.send(raw);
+    return operation_id;
   }
+  const synced =
+    !pending && acknowledged <= revision && history.revision === revision;
   return {
+    canUndo: synced && history.undo,
+    canRedo: synced && history.redo,
     objects,
     revision,
     role,
@@ -165,6 +186,7 @@ export function useBoard(board: Board, exit: () => void) {
     pending,
     peers,
     notice,
+    notify: setNotice,
     send,
     self: self.current,
   };
