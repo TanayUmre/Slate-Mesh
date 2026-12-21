@@ -22,6 +22,12 @@ An update replaces all attributes. Send the version of the target object, which 
 
 An ack reports operation_id and committed revision. A board.event carries revision, actor_id and normalized payload. An acknowledgement alone does not apply the drawing. Use revision order for rendering. Retry the same operation ID only with the identical operation and account. An error can indicate a stale version, denied write, invalid message or conflicting operation ID.
 
+## Partial strokes and grouped changes
+
+Pen data can include `breaks`, an increasing list of even offsets into the flat points array. Each offset starts a disconnected fragment of at least two points. For example, points [0,0,40,0,60,0,100,0] with breaks [4] leave a gap between x=40 and x=60. The fragments share one object ID and transform. Erasing the entire stroke deletes the object.
+
+An `objects.edit` message has one operation_id and a changes array. Each entry uses the fields of an object.create, object.update or object.delete without an operation_id. A batch accepts 1–500 distinct targets within the frame limit. The server locks the board, verifies write access and applies every change in a single transaction. A stale version rolls back the batch. The response is one acknowledgement and one board.event. Every created or updated object in that event takes the event revision as its version. Older clients need a refresh.
+
 ## Transient and recovery messages
 
 ```json

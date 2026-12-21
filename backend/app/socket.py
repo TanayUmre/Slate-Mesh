@@ -11,7 +11,7 @@ from .auth import Input, decode, one
 from .boards import access, history, snapshot
 from .bus import offer, publish, rooms
 from .core import Session, instance, origins
-from .operations import Conflict, Operation, commit
+from .operations import Batch, Conflict, Operation, commit
 
 router = APIRouter()
 
@@ -36,7 +36,7 @@ class Cursor(Input):
     y: float = Field(ge=-100000, le=100000)
 
 
-message = TypeAdapter(Sync | Ping | Cursor | Operation)
+message = TypeAdapter(Sync | Ping | Cursor | Operation | Batch)
 
 
 async def presence(ws, q, b, u, token):
@@ -89,7 +89,7 @@ async def receiver(ws, q, b, u, token):
                         for event in await history(db, b, msg.after):
                             offer(ws, q, dict(event, type="board.event"))
                         offer(ws, q, dict(type="pong"))
-            elif isinstance(msg, Operation):
+            elif isinstance(msg, (Operation, Batch)):
                 rev, event = await commit(b, u, msg)
                 offer(
                     ws,

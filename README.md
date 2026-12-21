@@ -36,6 +36,22 @@ Open [Slate Mesh](http://localhost:8080) using localhost. Wait for the database 
 
 Register with a unique email, a 3–32 character username using letters, digits or underscores, and an 8–128 character password. Create a board and open Share to copy its code or link. Send the room password separately. Use independent browser profiles to join as other people.
 
+## Editing on the canvas
+
+| Gesture | Result |
+|---|---|
+| Click or drag the eraser across pen strokes | Cut a gap. The remaining pieces stay together as one selectable drawing. |
+| Click a shape, text box or note with the eraser | Delete the whole object. |
+| Choose Select and click an object | Show its handles. Drag to move or resize. |
+| Shift-click, Ctrl-click or Command-click | Add or remove a selection member. |
+| Drag from empty space | Select objects whose bounding boxes intersect the rectangle. Hold Shift to extend. |
+| Drag a selected object | Move the selection together. |
+| Delete, Backspace or the trash button | Delete the selection. |
+| Click empty space or press Escape | Clear selection. |
+| Double-click or double-tap text or a note in Select mode | Edit in place. Enter or clicking away saves, Shift+Enter adds a line, Escape cancels. |
+
+A pen cut previews locally and commits on release. Reload older tabs after updating the server so they understand grouped changes and gaps. Very large edits split into batches, each with its own conflict check.
+
 ## Inside a board
 
 - Draw freehand, rectangles, circles or ellipses, lines, arrows, text and sticky notes. Select and drag to move. Drag a handle to resize, double-click text to change it, or press Delete. Pan with the hand and zoom with the wheel or buttons. Export the drawing to PNG.
@@ -118,7 +134,7 @@ npm test
 npm run build
 ```
 
-Local results included **7 Pytest tests and 1 Vitest test passed**, no failures or skips in the successful runs. Ruff, ESLint, type checking, production build and Nginx validation passed. Edge exercised 24 Swagger requests and three concurrent drawing sessions across both servers. A fourth user tested locking and isolation. Three Python CLI processes applied the same three committed revisions. Redis interruption and API failover were exercised locally. These are functional checks, not capacity measurements. See [commands and caveats](docs/testing.md).
+Local results included **8 PostgreSQL Pytest tests and 5 Vitest tests passed**, no failures or skips in the successful runs. Ruff, ESLint, type checking, production build and Nginx validation passed. Edge exercised 24 Swagger requests and three concurrent drawing sessions across both servers. A fourth user tested locking and isolation. Three Python CLI processes applied the same three committed revisions. Redis interruption and API failover were exercised locally. These are functional checks, not capacity measurements. See [commands and caveats](docs/testing.md).
 
 ## Configuration and boundaries
 

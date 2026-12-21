@@ -1,7 +1,13 @@
 import type { Shape } from "./api";
+export type Change =
+  | (Omit<Shape, "version"> & { type: "object.create" })
+  | (Shape & { type: "object.update" })
+  | { type: "object.delete"; id: string; version: number };
 export type EventRow = {
   revision: number;
-  payload: Shape & { type: string; operation_id: string };
+  payload: (Change | { type: "objects.edit"; changes: Change[] }) & {
+    operation_id: string;
+  };
 };
 export class Timeline {
   revision = 0;
@@ -21,14 +27,16 @@ export class Timeline {
     while (this.buffer.has(this.revision + 1)) {
       const { payload: p } = this.buffer.get(++this.revision)!;
       this.buffer.delete(this.revision);
-      if (p.type === "object.delete") this.objects.delete(p.id);
-      else
-        this.objects.set(p.id, {
-          id: p.id,
-          object_type: p.object_type,
-          data: p.data,
-          version: this.revision,
-        });
+      for (const change of p.type === "objects.edit" ? p.changes : [p]) {
+        if (change.type === "object.delete") this.objects.delete(change.id);
+        else
+          this.objects.set(change.id, {
+            id: change.id,
+            object_type: change.object_type,
+            data: change.data,
+            version: this.revision,
+          });
+      }
     }
   }
 }

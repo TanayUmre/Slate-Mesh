@@ -24,7 +24,8 @@ class Drawing(Input):
     h: Coordinate = 100
     color: str = Field(default="#262940", pattern="^#[0-9a-fA-F]{6}$")
     stroke: float = Field(default=3, ge=1, le=40)
-    points: list[Coordinate] = Field(default_factory=list, max_length=4000)
+    points: list[Coordinate] = Field(default_factory=list, max_length=8000)
+    breaks: list[int] | None = Field(None, max_length=1999)
     text: str = Field(default="", max_length=1000)
     sx: float = Field(default=1, ge=0.01, le=100)
     sy: float = Field(default=1, ge=0.01, le=100)
@@ -36,10 +37,9 @@ class Drawing(Input):
         return self
 
 
-class Operation(Input):
+class Change(Input):
     type: Literal["object.create", "object.update", "object.delete"]
     id: UUID
-    operation_id: UUID
     object_type: (
         Literal["pen", "rectangle", "circle", "line", "arrow", "text", "sticky"] | None
     ) = None
@@ -58,15 +58,58 @@ class Operation(Input):
         elif self.object_type == "pen":
             if len(self.data.points) < 4 or len(self.data.points) % 2:
                 raise ValueError("Invalid path")
-        elif self.data.points or (
-            self.object_type in ("text", "sticky") and not self.data.text
+            start = 0
+            for end in [*(self.data.breaks or []), len(self.data.points)]:
+                if end % 2 or end - start < 4:
+                    raise ValueError("Invalid pen fragment")
+                start = end
+        elif (
+            self.data.points
+            or self.data.breaks is not None
+            or (self.object_type in ("text", "sticky") and not self.data.text)
         ):
             raise ValueError("Invalid attributes")
         return self
 
 
+class Operation(Change):
+    operation_id: UUID
+
+
+class Batch(Input):
+    type: Literal["objects.edit"]
+    operation_id: UUID
+    changes: list[Change] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def unique_targets(self):
+        if len({item.id for item in self.changes}) != len(self.changes):
+            raise ValueError("Duplicate target")
+        return self
+
+
 class Conflict(Exception):
     pass
+
+
+async def apply_change(db, b, rev, change):
+    args = dict(
+        b=b,
+        id=change.id,
+        v=change.version,
+        r=rev,
+        k=change.object_type,
+        d=change.data.model_dump_json(exclude_none=True) if change.data else None,
+    )
+    if change.type == "object.delete":
+        sql = "delete from board_objects where board_id=:b and id=:id and version=:v"
+    elif change.type == "object.update":
+        sql = f"update board_objects set data={json_bind('d')},version=:r,updated_at=now() where board_id=:b and id=:id and version=:v and object_type=:k"
+    else:
+        sql = f"insert into board_objects(board_id,id,object_type,data,version) values(:b,:id,:k,{json_bind('d')},:r) on conflict do nothing"
+    # A failed precondition rolls back every preceding change in this gesture.
+    if not await one(db, sql + " returning id", **args):
+        raise Conflict("Object changed. Sync and retry.")
 
 
 async def commit(b, u, msg):
@@ -85,27 +128,11 @@ async def commit(b, u, msg):
             if prior.actor_id != u or prior.payload != payload:
                 raise Conflict("Operation ID already used")
             return prior.revision, None
-        obj = await one(
-            db,
-            "select version,object_type from board_objects where board_id=:b and id=:id",
-            b=b,
-            id=msg.id,
-        )
-        if (obj.version if obj else None) != msg.version or (
-            obj and msg.object_type and obj.object_type != msg.object_type
-        ):
-            raise Conflict("Object changed. Sync and retry.")
         rev = board.current_revision + 1
-        args = dict(
-            b=b, id=msg.id, r=rev, k=msg.object_type, d=json.dumps(payload.get("data"))
-        )
-        if msg.type == "object.delete":
-            sql = "delete from board_objects where board_id=:b and id=:id"
-        elif obj:
-            sql = f"update board_objects set data={json_bind('d')},version=:r,updated_at=now() where board_id=:b and id=:id"
-        else:
-            sql = f"insert into board_objects(board_id,id,object_type,data,version) values(:b,:id,:k,{json_bind('d')},:r)"
-        await db.execute(text(sql), args)
+        changes = msg.changes if isinstance(msg, Batch) else [msg]
+        for change in changes:
+            await apply_change(db, b, rev, change)
+        args = dict(b=b, r=rev)
         await db.execute(
             text("update boards set current_revision=:r,updated_at=now() where id=:b"),
             args,

@@ -37,6 +37,7 @@ export type Drawing = {
   stroke: number;
   text: string;
   points: number[];
+  breaks?: number[];
 };
 export type Shape = {
   id: string;

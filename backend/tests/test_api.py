@@ -242,3 +242,25 @@ async def test_replicas(api):
         assert "Read-only" in (await receive(c, "error"))["detail"]
         api.delete(b + "/members/" + id, headers=h).raise_for_status()
         await receive(c, "access.revoked")
+
+
+@pytest.mark.asyncio
+async def test_batch(api):
+    h, _ = account(api)
+    b, _ = room(api, h)
+    async with AsyncExitStack() as stack:
+        w, _, _ = await connect(stack, b, h)
+        x, y = dot(), dot()
+        for op in [x, y]:
+            await send(w, op)
+            await receive(w, "ack")
+        items = [dict(type="object.delete", id=o["id"], version=1) for o in [x, y]]
+        batch = dict(type="objects.edit", changes=items, operation_id=str(uuid4()))
+        await send(w, batch)
+        assert "changed" in (await receive(w, "error"))["detail"]
+        assert len(api.get(b + "/state", headers=h).json()["objects"]) == 2
+        items[1]["version"] = 2
+        for _ in range(2):
+            await send(w, batch)
+            assert (await receive(w, "ack"))["revision"] == 3
+        assert api.get(b + "/state", headers=h).json()["objects"] == []

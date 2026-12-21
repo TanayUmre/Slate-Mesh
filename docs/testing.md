@@ -21,6 +21,8 @@ uv pip install ruff pytest pytest-asyncio websockets httpx playwright
 .venv/Scripts/python scripts/swagger.py
 .venv/Scripts/python scripts/failure.py
 .venv/Scripts/python scripts/browser.py
+# Run with the SQLite launcher on port 8090, or set $env:API to http://localhost:8080
+.venv/Scripts/python scripts/editor.py
 cd frontend
 npm ci
 npm run lint
@@ -32,10 +34,10 @@ The Swagger UI uses CDN assets and the script attaches the login bearer token on
 
 | Check | Observed locally |
 |---|---|
-| FastAPI integration | 7 passed, 0 failed, 0 skipped |
+| FastAPI integration | 8 passed on PostgreSQL. SQLite passed 7 with the replica case deselected |
 | Swagger UI | 24 matching HTTP statuses covering auth and all board routes |
 | Three CLI processes on one replica | All applied revisions 1, 2, 3 |
-| Vitest | 1 passed, 0 failed, 0 skipped for out-of-order and duplicate events |
+| Vitest | 5 passed covering event ordering, duplicates and eraser geometry |
 | Browser | Four accounts, three simultaneous artists, two distinct API instance labels, one conflict, refresh, viewer change, removal, room lock, PNG download, isolation |
 | Recovery | Redis stopped during write, SQL replay succeeded, subscriber resumed, one API stopped and client recovered on peer |
 | Tooling | Ruff, ESLint, TypeScript, production build, Compose and nginx -t passed |
