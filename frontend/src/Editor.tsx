@@ -276,11 +276,34 @@ export default function Editor({
       if (
         share ||
         editing ||
+        e.isComposing ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable) ||
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       )
         return;
+      const key = e.key.toLowerCase();
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        (key === "z" || key === "y")
+      ) {
+        e.preventDefault();
+        if (
+          e.repeat ||
+          !writable ||
+          draft ||
+          drag.current ||
+          sweep.current ||
+          moving.current
+        )
+          return;
+        send({
+          type: key === "y" || e.shiftKey ? "history.redo" : "history.undo",
+        });
+        return;
+      }
       if (e.key === "Escape") {
         select([]);
         cancel();

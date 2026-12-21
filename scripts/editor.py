@@ -133,4 +133,28 @@ with sync_playwright() as pw:
     a.keyboard.press("Delete")
     live(11)
     assert state() == []
+    a.keyboard.press("Control+z")
+    live(12)
+    restored = state()
+    assert len(restored) == 2
+    assert next(o for o in restored if o["object_type"] == "pen")["data"]["breaks"]
+    a.keyboard.press("Control+y")
+    live(13)
+    assert state() == []
+    b.get_by_title("circle", exact=True).click()
+    b.mouse.move(650, 340)
+    b.mouse.down()
+    b.mouse.move(760, 430, steps=6)
+    b.mouse.up()
+    live(14)
+    a.keyboard.press("Control+z")
+    live(15)
+    assert sorted(o["object_type"] for o in state()) == ["circle", "pen", "rectangle"]
+    b.keyboard.press("Control+z")
+    live(16)
+    a.keyboard.press("Control+y")
+    live(17)
+    b.keyboard.press("Control+y")
+    live(18)
+    assert [o["object_type"] for o in state()] == ["circle"]
     browser.close()

@@ -47,10 +47,14 @@ Register with a unique email, a 3–32 character username using letters, digits 
 | Drag from empty space | Select objects whose bounding boxes intersect the rectangle. Hold Shift to extend. |
 | Drag a selected object | Move the selection together. |
 | Delete, Backspace or the trash button | Delete the selection. |
+| Ctrl+Z | Undo your last committed edit on this board. |
+| Ctrl+Y or Ctrl+Shift+Z | Redo your last undo. Command also works on macOS. |
 | Click empty space or press Escape | Clear selection. |
 | Double-click or double-tap text or a note in Select mode | Edit in place. Enter or clicking away saves, Shift+Enter adds a line, Escape cancels. |
 
-A pen cut previews locally and commits on release. Reload older tabs after updating the server so they understand grouped changes and gaps. Very large edits split into batches, each with its own conflict check.
+History is personal to each account and board, including across refreshes. Other people's edits stay in place. If someone changed an object in your last action, the server refuses the whole undo or redo while that change stands. A new edit of your own clears your redo history. Inside text fields these keys control text editing.
+
+A pen cut previews locally and commits on release. Reload older tabs after updating the server so they understand grouped changes and gaps. Very large edits split into batches, each with its own conflict check and undo step.
 
 ## Inside a board
 
@@ -134,7 +138,7 @@ npm test
 npm run build
 ```
 
-Local results included **8 PostgreSQL Pytest tests and 5 Vitest tests passed**, no failures or skips in the successful runs. Ruff, ESLint, type checking, production build and Nginx validation passed. Edge exercised 24 Swagger requests and three concurrent drawing sessions across both servers. A fourth user tested locking and isolation. Three Python CLI processes applied the same three committed revisions. Redis interruption and API failover were exercised locally. These are functional checks, not capacity measurements. See [commands and caveats](docs/testing.md).
+Local results included **9 PostgreSQL Pytest tests and 5 Vitest tests passed**, no failures or skips in the successful runs. Ruff, ESLint, type checking, production build and Nginx validation passed. Edge exercised 24 Swagger requests and three concurrent drawing sessions across both servers. A fourth user tested locking and isolation. Three Python CLI processes applied the same three committed revisions. Redis interruption and API failover were exercised locally. These are functional checks, not capacity measurements. See [commands and caveats](docs/testing.md).
 
 ## Configuration and boundaries
 

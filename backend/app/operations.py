@@ -92,6 +92,82 @@ class Conflict(Exception):
     pass
 
 
+class HistoryCommand(Input):
+    type: Literal["history.undo", "history.redo"]
+    operation_id: UUID
+
+
+async def history_edit(db, board_id, actor, command):
+    """Reconstruct this actor's stacks under the board write lock."""
+    undo, redo = [], []
+    # Each ID tracks the logical edit, current physical version and contents.
+    # Even deleted objects keep a logical edit to protect against ID reuse.
+    state = {}
+    rows = await db.stream(
+        text(
+            "select revision,actor_id,payload from board_events "
+            "where board_id=:board order by revision"
+        ),
+        {"board": board_id},
+    )
+    async for revision, author, payload in rows:
+        changes = payload.get("changes", [payload])
+        direction = payload.get("history")
+        if author == actor:
+            if direction == "history.undo":
+                redo.append(undo.pop())
+            elif direction == "history.redo":
+                undo.append(redo.pop())
+            else:
+                before = {c["id"]: state.get(c["id"], (0, None, None)) for c in changes}
+                undo.append((revision, before, changes))
+                redo.clear()
+        for change in changes:
+            key = change["id"]
+            origin = payload["origins"][key] if direction else revision
+            content = None if change["type"] == "object.delete" else change
+            state[key] = (origin, revision, content)
+
+    reversing = command.type == "history.undo"
+    stack = undo if reversing else redo
+    if not stack:
+        raise Conflict("Nothing to undo" if reversing else "Nothing to redo")
+    target, before, changes = stack[-1]
+    result, origins = [], {}
+    for change in changes:
+        key = change["id"]
+        previous, _, old = before[key]
+        origin, version, current = state[key]
+        if origin != (target if reversing else previous):
+            raise Conflict(
+                "Another edit affects this object. History action cancelled."
+            )
+        desired = (
+            old
+            if reversing
+            else (None if change["type"] == "object.delete" else change)
+        )
+        origins[key] = previous if reversing else target
+        if desired is None:
+            result.append(Change(type="object.delete", id=key, version=version))
+        else:
+            result.append(
+                Change(
+                    type="object.update" if current else "object.create",
+                    id=key,
+                    version=version if current else None,
+                    object_type=desired["object_type"],
+                    data=desired["data"],
+                )
+            )
+    batch = Batch(
+        type="objects.edit", operation_id=command.operation_id, changes=result
+    )
+    payload = batch.model_dump(mode="json", exclude_none=True)
+    payload.update(history=command.type, origins=origins)
+    return result, payload
+
+
 async def apply_change(db, b, rev, change):
     args = dict(
         b=b,
@@ -125,11 +201,19 @@ async def commit(b, u, msg):
             op=msg.operation_id,
         )
         if prior:
-            if prior.actor_id != u or prior.payload != payload:
+            matches = (
+                prior.payload.get("history") == msg.type
+                if isinstance(msg, HistoryCommand)
+                else prior.payload == payload
+            )
+            if prior.actor_id != u or not matches:
                 raise Conflict("Operation ID already used")
             return prior.revision, None
         rev = board.current_revision + 1
-        changes = msg.changes if isinstance(msg, Batch) else [msg]
+        if isinstance(msg, HistoryCommand):
+            changes, payload = await history_edit(db, b, u, msg)
+        else:
+            changes = msg.changes if isinstance(msg, Batch) else [msg]
         for change in changes:
             await apply_change(db, b, rev, change)
         args = dict(b=b, r=rev)

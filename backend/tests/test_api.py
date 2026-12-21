@@ -264,3 +264,62 @@ async def test_batch(api):
             await send(w, batch)
             assert (await receive(w, "ack"))["revision"] == 3
         assert api.get(b + "/state", headers=h).json()["objects"] == []
+
+
+@pytest.mark.asyncio
+async def test_personal_history(api):
+    h, _ = account(api)
+    g, guest = account(api)
+    b, credentials = room(api, h)
+    api.post(B + "/join", json=credentials, headers=g).raise_for_status()
+
+    def history(action):
+        return dict(type="history." + action, operation_id=str(uuid4()))
+
+    def state():
+        return {
+            obj["id"]: obj for obj in api.get(b + "/state", headers=h).json()["objects"]
+        }
+
+    async def apply(ws, msg, rev):
+        await send(ws, msg)
+        assert (await receive(ws, "ack"))["revision"] == rev
+
+    async with AsyncExitStack() as stack:
+        a, _, _ = await connect(stack, b, h)
+        c, _, _ = await connect(stack, b, g)
+        x, y = dot(), dot()
+        await apply(a, x, 1)
+        await send(c, history("undo"))
+        assert "Nothing" in (await receive(c, "error"))["detail"]
+        await apply(c, y, 2)
+        undo = history("undo")
+        await apply(a, undo, 3)
+        await apply(a, undo, 3)
+        assert set(state()) == {y["id"]}
+        await a.close()
+        a, _, _ = await connect(stack, b, h)
+        await apply(a, history("redo"), 4)
+        assert state()[y["id"]]["version"] == 2
+        edit = dict(
+            x,
+            type="object.update",
+            version=4,
+            operation_id=str(uuid4()),
+            data=dict(x=80, y=90),
+        )
+        await apply(c, edit, 5)
+        await send(a, history("undo"))
+        assert "Another edit" in (await receive(a, "error"))["detail"]
+        assert state()[x["id"]]["data"]["x"] == 80
+        await apply(c, history("undo"), 6)
+        await apply(a, history("undo"), 7)
+        assert set(state()) == {y["id"]}
+        await apply(a, dot(), 8)
+        await send(a, history("redo"))
+        assert "Nothing" in (await receive(a, "error"))["detail"]
+        api.patch(
+            b + "/members/" + guest, json=dict(role="viewer"), headers=h
+        ).raise_for_status()
+        await send(c, history("undo"))
+        assert "Read-only" in (await receive(c, "error"))["detail"]

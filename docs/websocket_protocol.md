@@ -28,6 +28,19 @@ Pen data can include `breaks`, an increasing list of even offsets into the flat 
 
 An `objects.edit` message has one operation_id and a changes array. Each entry uses the fields of an object.create, object.update or object.delete without an operation_id. A batch accepts 1–500 distinct targets within the frame limit. The server locks the board, verifies write access and applies every change in a single transaction. A stale version rolls back the batch. The response is one acknowledgement and one board.event. Every created or updated object in that event takes the event revision as its version. Older clients need a refresh.
 
+## Personal undo and redo
+
+Send a fresh operation ID for each intentional shortcut. Reuse it only for a retry.
+
+```json
+{"type":"history.undo","operation_id":"76f58777-27ba-4a10-96c4-7a15ac0fa2e2"}
+{"type":"history.redo","operation_id":"70bd3284-39cb-4c03-83dc-c5b0b067efab"}
+```
+
+The server derives the actor from authentication and reconstructs that user's history from the board log under the existing write lock. Each successful command appends a new revision containing an objects.edit payload. The history and origins fields identify the command and restored logical edit for each object, including deleted objects. Clients render the changes like any batch. The physical version advances even when the contents return to a previous state.
+
+An intervening edit to a target blocks the entire command until that edit is undone. Other users' unrelated edits leave the history intact. Undo and redo currently scan the board log on demand, so long histories may benefit from indexed checkpoints.
+
 ## Transient and recovery messages
 
 ```json

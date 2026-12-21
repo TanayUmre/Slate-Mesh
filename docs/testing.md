@@ -34,7 +34,7 @@ The Swagger UI uses CDN assets and the script attaches the login bearer token on
 
 | Check | Observed locally |
 |---|---|
-| FastAPI integration | 8 passed on PostgreSQL. SQLite passed 7 with the replica case deselected |
+| FastAPI integration | 9 passed on PostgreSQL. SQLite passed 8 with the replica case deselected |
 | Swagger UI | 24 matching HTTP statuses covering auth and all board routes |
 | Three CLI processes on one replica | All applied revisions 1, 2, 3 |
 | Vitest | 5 passed covering event ordering, duplicates and eraser geometry |
