@@ -1,4 +1,5 @@
 import { InlineText } from "./InlineText";
+import { SizePicker } from "./SizePicker";
 import {
   box,
   cut,
@@ -32,6 +33,7 @@ import {
   MousePointer2,
   Hand,
   Pencil,
+  Highlighter,
   Eraser,
   Square,
   Circle,
@@ -54,6 +56,7 @@ const tools = {
   select: MousePointer2,
   pan: Hand,
   pen: Pencil,
+  highlighter: Highlighter,
   rectangle: Square,
   circle: Circle,
   line: Minus,
@@ -62,6 +65,9 @@ const tools = {
   sticky: StickyNote,
   eraser: Eraser,
 };
+function freehand(type: string) {
+  return type === "pen" || type === "highlighter";
+}
 const Graphic = memo(function Graphic({
   shape: { object_type: k, data: d },
 }: {
@@ -90,6 +96,7 @@ const Graphic = memo(function Graphic({
         />
       );
     case "pen":
+    case "highlighter":
       return (
         <>
           {fragments(d).map((points, i) => (
@@ -97,6 +104,7 @@ const Graphic = memo(function Graphic({
               key={i}
               {...props}
               points={points}
+              opacity={d.opacity ?? 1}
               lineJoin="round"
               lineCap="round"
               hitStrokeWidth={Math.max(15, d.stroke)}
@@ -154,8 +162,14 @@ export default function Editor({
     notify,
   } = useBoard(board, exit);
   const [tool, choose] = useState("pen"),
-    [color, paint] = useState("#30334c"),
-    [stroke, width] = useState(3),
+    [ink, paint] = useState("#30334c"),
+    [highlight, setHighlight] = useState("#ffdb00"),
+    [opacity, setOpacity] = useState(40),
+    [widths, setWidths] = useState<Record<string, number>>({
+      pen: 3,
+      eraser: 20,
+      highlighter: 20,
+    }),
     [zoom, scale] = useState(1),
     [pos, pan] = useState({ x: 0, y: 0 }),
     [size, resize] = useState({ width: innerWidth, height: innerHeight }),
@@ -201,8 +215,12 @@ export default function Editor({
   }, [objects, index]);
 
   const [bounds, setBounds] = useState(new Map<string, Box>());
-  const radius = 10 / zoom;
+  // Eraser diameter is measured on screen, while cuts use board coordinates.
+  const radius = widths.eraser / (2 * zoom);
   const active = role === "viewer" ? "pan" : tool;
+  const highlighting = active === "highlighter";
+  const color = highlighting ? highlight : ink;
+  const stroke = widths[active] ?? 3;
   const writable = editable && !editing;
   useLayoutEffect(() => {
     const map = new Map<string, Box>();
@@ -271,7 +289,7 @@ export default function Editor({
       const o = changes.current.has(id)
         ? changes.current.get(id)
         : index.get(id);
-      if (o?.object_type !== "pen") continue;
+      if (!o || !freehand(o.object_type)) continue;
       const data = cut(o.data, a, p, radius);
       if (data === o.data) continue;
       original.current.set(id, o);
@@ -427,7 +445,7 @@ export default function Editor({
     if (active === "eraser") {
       changes.current.clear();
       setBrush(p);
-      if (o && o.object_type !== "pen") {
+      if (o && !freehand(o.object_type)) {
         commit([deletion(o)]);
         return;
       }
@@ -461,8 +479,9 @@ export default function Editor({
       sy: 1,
       stroke,
       color,
+      ...(highlighting ? { opacity: opacity / 100 } : {}),
       text: "",
-      points: active === "pen" ? [0, 0, 1, 1] : [],
+      points: freehand(active) ? [0, 0, 1, 1] : [],
     };
     const shape = { id: crypto.randomUUID(), object_type: active, data };
     if (active === "text" || active === "sticky") {
@@ -498,7 +517,7 @@ export default function Editor({
         w,
         h,
         points:
-          draft.object_type === "pen" && d.points.length < 4000
+          freehand(draft.object_type) && d.points.length < 4000
             ? [...d.points, w, h]
             : d.points,
       },
@@ -646,24 +665,77 @@ export default function Editor({
     });
     scale(z);
   }
-  function download() {
-    const layer = stage.current!.getLayers()[0];
-    const r = layer.getClientRect();
-    const region = r.width
-      ? { x: r.x - 25, y: r.y - 25, width: r.width + 50, height: r.height + 50 }
-      : { x: 0, y: 0, ...size };
-    const canvas = layer.toCanvas({
-      ...region,
-      pixelRatio: Math.min(2, 4096 / Math.max(region.width, region.height)),
-    });
-    const ctx = canvas.getContext("2d")!;
-    ctx.globalCompositeOperation = "destination-over";
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const link = document.createElement("a");
-    link.download = board.title + ".png";
-    link.href = canvas.toDataURL();
-    link.click();
+  const [exporting, setExporting] = useState(false);
+  const [exportScope, setExportScope] = useState<"all" | "selected">("all");
+  const selectedObjects = selected.filter((id) => index.has(id));
+  async function download(
+    format: "png" | "jpeg" | "pdf",
+    scope: "all" | "selected" = exportScope,
+  ) {
+    setExporting(true);
+    const hidden = new Map<Konva.Group, boolean>();
+    try {
+      const layer = stage.current!.getLayers()[0];
+      if (scope === "selected") {
+        const wanted = new Set(selectedObjects);
+        for (const object of objects) {
+          const node = nodes.current.get(object.id);
+          if (node && !wanted.has(object.id)) {
+            hidden.set(node, node.visible());
+            node.visible(false);
+          }
+        }
+        layer.draw();
+      }
+      const r = layer.getClientRect();
+      const region = r.width
+        ? {
+            x: r.x - 25,
+            y: r.y - 25,
+            width: r.width + 50,
+            height: r.height + 50,
+          }
+        : { x: 0, y: 0, ...size };
+      const canvas = layer.toCanvas({
+        ...region,
+        pixelRatio: Math.min(2, 4096 / Math.max(region.width, region.height)),
+      });
+      const ctx = canvas.getContext("2d")!;
+      ctx.globalCompositeOperation = "destination-over";
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const image = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (blob) =>
+            blob ? resolve(blob) : reject(new Error("Image export failed")),
+          format === "png" ? "image/png" : "image/jpeg",
+          0.98,
+        ),
+      );
+      let file = image;
+      if (format === "pdf") {
+        const { PDFDocument } = await import("pdf-lib");
+        const doc = await PDFDocument.create();
+        doc.setTitle(board.title);
+        const drawing = await doc.embedJpg(await image.arrayBuffer());
+        const { width, height } = drawing.scaleToFit(842, 842);
+        doc.addPage([width, height]).drawImage(drawing, { width, height });
+        file = new Blob([new Uint8Array(await doc.save())], {
+          type: "application/pdf",
+        });
+      }
+      const link = document.createElement("a");
+      link.download = board.title + "." + format;
+      link.href = URL.createObjectURL(file);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    } catch {
+      alert("Could not download the board. Please try again.");
+    } finally {
+      for (const [node, visible] of hidden) node.visible(visible);
+      if (hidden.size) stage.current!.getLayers()[0].draw();
+      setExporting(false);
+    }
   }
   return (
     <div className="editor">
@@ -672,9 +744,13 @@ export default function Editor({
           <ArrowLeft />
         </button>
         <b className="truncate">{board.title}</b>
-        <small className="status">
+        <small
+          className="status"
+          data-revision={pending ? undefined : revision}
+        >
           {status === "Live" ? "🟢 " : ""}
-          {status} · {pending ? "Saving…" : "r" + revision} · {role}
+          {status}
+          {pending && " · Saving…"} · {role}
         </small>
         <span className="grow" />
         <details>
@@ -687,9 +763,51 @@ export default function Editor({
             ))}
           </aside>
         </details>
-        <button title="Export PNG" onClick={download}>
+        <button
+          title="Download board"
+          aria-label="Download board"
+          popoverTarget="download-board"
+          disabled={exporting}
+        >
           <Download />
         </button>
+        <div
+          id="download-board"
+          className="surface download-panel"
+          popover="auto"
+        >
+          <small>Download as</small>
+          <div
+            className="download-scope"
+            role="group"
+            aria-label="Download scope"
+          >
+            <button
+              aria-pressed={exportScope === "all"}
+              onClick={() => setExportScope("all")}
+            >
+              Entire whiteboard
+            </button>
+            <button
+              aria-pressed={exportScope === "selected"}
+              disabled={!selectedObjects.length}
+              onClick={() => setExportScope("selected")}
+            >
+              Selected objects ({selectedObjects.length})
+            </button>
+          </div>
+          {(["png", "jpeg", "pdf"] as const).map((format) => (
+            <button
+              key={format}
+              disabled={exportScope === "selected" && !selectedObjects.length}
+              popoverTarget="download-board"
+              popoverTargetAction="hide"
+              onClick={() => download(format)}
+            >
+              {format.toUpperCase()}
+            </button>
+          ))}
+        </div>
         <button className="primary" onClick={() => sharing(true)}>
           <Share2 />
           Share
@@ -840,19 +958,35 @@ export default function Editor({
               aria-label="Color"
               type="color"
               value={color}
-              onChange={(e) => paint(e.target.value)}
+              onChange={(e) =>
+                (highlighting ? setHighlight : paint)(e.target.value)
+              }
             />
-            <select
-              aria-label="Stroke"
+            <SizePicker
+              key={active}
+              label={
+                active === "eraser"
+                  ? "Eraser size"
+                  : highlighting
+                    ? "Highlighter size"
+                    : active === "pen"
+                      ? "Pencil size"
+                      : "Stroke width"
+              }
               value={stroke}
-              onChange={(e) => width(+e.target.value)}
-            >
-              {[1, 3, 6, 10].map((n) => (
-                <option key={n} value={n}>
-                  {n}px
-                </option>
-              ))}
-            </select>
+              onChange={(value) =>
+                setWidths((prev) => ({ ...prev, [active]: value }))
+              }
+            />
+            {highlighting && (
+              <SizePicker
+                label="Opacity"
+                unit="%"
+                previewColor={highlight}
+                value={opacity}
+                onChange={setOpacity}
+              />
+            )}
             <button
               title="Delete selected"
               disabled={!selected.some((id) => index.has(id))}

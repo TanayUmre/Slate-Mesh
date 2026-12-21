@@ -228,6 +228,33 @@ select {
 .editor button {
   padding: 10px;
 }
+.download-panel {
+  position: fixed;
+  inset: 56px 86px auto auto;
+  margin: 0;
+  padding: 6px;
+  width: 148px;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px #14133b26;
+}
+.download-panel small {
+  display: block;
+  padding: 6px 10px;
+  color: var(--muted);
+}
+.download-scope {
+  border-bottom: 1px solid var(--edge);
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+}
+.download-scope button[aria-pressed="true"] {
+  background: #e8e5ff;
+  color: #5034da;
+}
+.download-panel button {
+  width: 100%;
+  justify-content: flex-start;
+}
 .canvas {
   flex: 1;
   min-height: 0;
@@ -246,21 +273,105 @@ aside {
 .dock {
   top: 18px;
   left: 50%;
+  flex-wrap: wrap;
+  width: max-content;
+  justify-content: center;
   transform: translateX(-50%);
   max-width: 96%;
   gap: 3px;
   overflow: auto;
   touch-action: pan-x;
 }
-.dock input,
-.dock select {
+.dock input[type="color"] {
   padding: 3px;
   margin: 0;
-}
-.dock input {
   min-width: 30px;
   width: 30px;
   height: 32px;
+}
+.dock .size-trigger {
+  gap: 4px;
+  width: 72px;
+  padding: 8px 4px;
+  font-variant-numeric: tabular-nums;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+}
+.size-trigger svg {
+  width: 14px;
+}
+.size-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 186px;
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 6px 24px #14133b20;
+  touch-action: auto;
+}
+.size-heading,
+.size-controls,
+.size-options label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.size-heading strong {
+  font-size: 14px;
+  letter-spacing: normal;
+}
+.size-preview {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+}
+.size-preview span {
+  border-radius: 50%;
+  background: var(--accent);
+}
+.size-controls {
+  margin-top: 8px;
+}
+.size-controls input[type="range"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  accent-color: var(--accent);
+  width: 36px;
+  height: 178px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.size-options {
+  display: grid;
+  grid-template-columns: repeat(2, 50px);
+  gap: 5px;
+}
+.size-options label {
+  grid-column: span 2;
+  gap: 6px;
+  color: var(--muted);
+}
+.size-options input,
+.size-options button {
+  padding: 6px;
+  margin: 0;
+  height: 33px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.size-options input {
+  color: var(--ink);
+  min-width: 0;
 }
 .zoom {
   right: 18px;
@@ -309,11 +420,6 @@ aside {
   }
   .editor header b {
     max-width: 24vw;
-  }
-  .dock {
-    flex-wrap: wrap;
-    width: max-content;
-    justify-content: center;
   }
   .toast {
     bottom: 85px;

@@ -35,6 +35,7 @@ export type Drawing = {
   sy: number;
   color: string;
   stroke: number;
+  opacity?: number;
   text: string;
   points: number[];
   breaks?: number[];

@@ -166,6 +166,29 @@ async def send(w, msg):
 
 
 @pytest.mark.asyncio
+async def test_highlighter(api):
+    h, _ = account(api)
+    b, _ = room(api, h)
+    async with AsyncExitStack() as stack:
+        w, _, _ = await connect(stack, b, h)
+        mark = dict(dot(), object_type="highlighter")
+        for value in [0, 1.1, None]:
+            await send(
+                w, dict(mark, data=dict(x=2, y=3, points=[0, 0, 20, 15], opacity=value))
+            )
+            await receive(w, "error")
+        await send(
+            w,
+            dict(
+                mark,
+                data=dict(x=2, y=3, points=[0, 0, 20, 15], opacity=0.35, stroke=30),
+            ),
+        )
+        assert (await receive(w, "ack"))["revision"] == 1
+        assert (await receive(w, "board.event"))["payload"]["data"]["opacity"] == 0.35
+
+
+@pytest.mark.asyncio
 async def test_order(api):
     h, _ = account(api)
     b, _ = room(api, h)

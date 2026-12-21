@@ -40,7 +40,7 @@ def submit(p, action, **values):
 
 def live(n):
     for p in [a, b]:
-        expect(p.locator(".status")).to_contain_text(f"r{n} ·")
+        expect(p.locator(".status")).to_have_attribute("data-revision", str(n))
     print("Both clients at revision", n)
 
 
@@ -282,4 +282,139 @@ with sync_playwright() as pw:
     field.press("Escape")
     live(39)
     assert contents(state()) == contents(before_cut)
+    tool("pen")
+    pencil = a.get_by_title("Pencil size")
+    pencil.click()
+    slider = a.get_by_role("slider")
+    expect(slider).to_have_value("3")
+    track = slider.bounding_box()
+    x = track["x"] + track["width"] / 2
+    drag(x, track["y"] + track["height"] - 2, x, track["y"] + 2)
+    expect(slider).to_have_value("40")
+    number = a.get_by_role("spinbutton")
+    number.fill("13")
+    expect(slider).to_have_value("13")
+    number.press("Enter")
+    drag(200, 620, 900, 620, 1)
+    live(40)
+    assert next(o for o in state() if o["object_type"] == "pen")["data"]["stroke"] == 13
+    tool("eraser")
+    eraser = a.get_by_title("Eraser size")
+    expect(eraser).to_have_text("20 px")
+    eraser.click()
+    a.get_by_role("button", name="6 pixels", exact=True).click()
+    drag(400, 565, 400, 690, 1)
+    live(41)
+
+    def gaps():
+        d = next(o for o in state() if o["object_type"] == "pen")["data"]
+        return [
+            round(d["points"][i] - d["points"][i - 2] - d["stroke"], 2)
+            for i in d["breaks"]
+        ]
+
+    assert gaps() == [6]
+    a.get_by_title("Zoom in").click()
+    eraser.click()
+    slider.press("End")
+    expect(number).to_have_value("40")
+    slider.press("Escape")
+    drag(720, 570, 720, 740, 1)
+    live(42)
+    assert gaps() == [6, 32]  # 40 screen pixels at 125% zoom
+    tool("pen")
+    expect(pencil).to_have_text("13 px")
+    tool("eraser")
+    expect(eraser).to_have_text("40 px")
+    a.get_by_title("Zoom out").click()
+    tool("pen")
+    pencil.click()
+    number.fill("5")
+    number.press("Enter")
+    tool("eraser")
+    eraser.click()
+    a.get_by_role("button", name="3 pixels", exact=True).click()
+    tool("pen")
+    expect(pencil).to_have_text("5 px")
+    tool("highlighter")
+    marker = a.get_by_title("Highlighter size")
+    opacity = a.get_by_title("Opacity")
+    marker.click()
+    a.get_by_role("button", name="30 pixels", exact=True).click()
+    opacity.click()
+    slider.press("Home")
+    slider.press("ArrowUp")
+    expect(number).to_have_value("2")
+    number.fill("37")
+    number.press("Enter")
+    a.get_by_label("Color", exact=True).fill("#ffcc33")
+    tool("eraser")
+    expect(eraser).to_have_text("3 px")
+    tool("pen")
+    expect(pencil).to_have_text("5 px")
+    expect(a.get_by_label("Color", exact=True)).to_have_value("#30334c")
+    tool("highlighter")
+    expect(marker).to_have_text("30 px")
+    expect(opacity).to_have_text("37%")
+    drag(220, 200, 760, 200)
+    live(43)
+
+    def highlights():
+        return [o["data"] for o in state() if o["object_type"] == "highlighter"]
+
+    mark = highlights()[0]
+    assert (mark["stroke"], mark["opacity"], mark["color"]) == (30, 0.37, "#ffcc33")
+    a.keyboard.press("Control+z")
+    live(44)
+    assert highlights() == []
+    a.keyboard.press("Control+y")
+    live(45)
+    assert highlights() == [mark]
+    tool("eraser")
+    drag(400, 170, 400, 240, 1)
+    live(46)
+    split = highlights()[0]
+    assert split["opacity"] == 0.37 and len(split["breaks"]) == 1
+    undo.click()
+    live(47)
+    assert highlights() == [mark]
+    redo.click()
+    live(48)
+    assert highlights() == [split]
+    expect(a.locator(".status")).not_to_contain_text("r48")
+    for ext, signature in [
+        ("png", b"\x89PNG"),
+        ("jpeg", b"\xff\xd8"),
+        ("pdf", b"%PDF-"),
+    ]:
+        tool("Download board")
+        with a.expect_download() as result:
+            a.get_by_role("button", name=ext.upper(), exact=True).click()
+        assert result.value.suggested_filename == f"Editing checks.{ext}"
+        assert result.value.path().read_bytes().startswith(signature)
+        expect(a.locator("#download-board")).to_be_hidden()
+    tool("select")
+    a.mouse.click(600, 200)
+    expect(a.get_by_title("Delete selected")).to_be_enabled()
+    for ext, signature in [
+        ("png", b"\x89PNG"),
+        ("jpeg", b"\xff\xd8"),
+        ("pdf", b"%PDF-"),
+    ]:
+        tool("Download board")
+        a.get_by_role("button", name="Selected objects (1)", exact=True).click()
+        with a.expect_download() as result:
+            a.get_by_role("button", name=ext.upper(), exact=True).click()
+        assert result.value.suggested_filename == f"Editing checks.{ext}"
+        assert result.value.path().read_bytes().startswith(signature)
+        expect(a.locator("#download-board")).to_be_hidden()
+    tool("highlighter")
+    a.set_viewport_size({"width": 390, "height": 844})
+    opacity.click()
+    panel = a.locator(".size-panel:visible")
+    expect(panel).to_be_in_viewport(ratio=1)
+    tool("Download board")
+    expect(a.locator("#download-board")).to_be_in_viewport(ratio=1)
+    a.keyboard.press("Escape")
+    expect(a.locator("#download-board")).to_be_hidden()
     browser.close()

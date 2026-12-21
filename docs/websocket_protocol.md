@@ -18,7 +18,7 @@ Copy the following lines separately into scripts/ws_client.py. These examples as
 {"type":"object.delete","operation_id":"34a56369-7195-4580-8112-b490a4b21286","id":"4678cfe2-9c32-4bc8-807b-e23782091c65","version":2}
 ```
 
-An update replaces all attributes. Send the version of the target object, which can be older than the board revision. Object types are pen, rectangle, circle, line, arrow, text and sticky. Coordinates are relative to logical board space. Pen points are local x/y pairs. Text and sticky require non-empty text. See [validation rules](../backend/app/operations.py).
+An update replaces all attributes. Send the version of the target object, which can be older than the board revision. Object types are pen, highlighter, rectangle, circle, line, arrow, text and sticky. Coordinates are relative to logical board space. Pen and highlighter points are local x/y pairs. Highlighter strokes require an `opacity` value from 0.01 to 1 inclusive. Text and sticky require non-empty text. See [validation rules](../backend/app/operations.py).
 
 An ack reports operation_id and committed revision. A board.event carries revision, actor_id and normalized payload. An acknowledgement alone does not apply the drawing. Use revision order for rendering. Retry the same operation ID only with the identical operation and account. An error can indicate a stale version, denied write, invalid message or conflicting operation ID.
 

@@ -24,6 +24,7 @@ class Drawing(Input):
     h: Coordinate = 100
     color: str = Field(default="#262940", pattern="^#[0-9a-fA-F]{6}$")
     stroke: float = Field(default=3, ge=1, le=40)
+    opacity: float | None = Field(None, ge=0.01, le=1)
     points: list[Coordinate] = Field(default_factory=list, max_length=8000)
     breaks: list[int] | None = Field(None, max_length=1999)
     text: str = Field(default="", max_length=1000)
@@ -41,7 +42,17 @@ class Change(Input):
     type: Literal["object.create", "object.update", "object.delete"]
     id: UUID
     object_type: (
-        Literal["pen", "rectangle", "circle", "line", "arrow", "text", "sticky"] | None
+        Literal[
+            "pen",
+            "highlighter",
+            "rectangle",
+            "circle",
+            "line",
+            "arrow",
+            "text",
+            "sticky",
+        ]
+        | None
     ) = None
     data: Drawing | None = None
     version: int | None = Field(None, ge=1, le=2**63 - 1)
@@ -55,7 +66,9 @@ class Change(Input):
                 raise ValueError("Delete by ID")
         elif not self.data or not self.object_type:
             raise ValueError("Missing data")
-        elif self.object_type == "pen":
+        elif (self.object_type == "highlighter") != (self.data.opacity is not None):
+            raise ValueError("Only highlighter strokes require opacity")
+        elif self.object_type in ("pen", "highlighter"):
             if len(self.data.points) < 4 or len(self.data.points) % 2:
                 raise ValueError("Invalid path")
             start = 0

@@ -40,7 +40,9 @@ Register with a unique email, a 3–32 character username using letters, digits 
 
 | Gesture | Result |
 |---|---|
-| Click or drag the eraser across pen strokes | Cut a gap. The remaining pieces stay together as one selectable drawing. |
+| Click the pixel value beside the color swatch | Drag the vertical slider, type a size from 1–40 px, or choose a preset. The pencil, highlighter and eraser each remember their size while the board is open. |
+| Select the highlighter | Choose a color and size, then click the percentage to adjust opacity from 1% to 100%. Undo and redo work on each stroke. |
+| Click or drag the eraser across pen or highlighter strokes | Cut a gap. The remaining pieces stay together as one selectable drawing. |
 | Click a shape, text box or note with the eraser | Delete the whole object. |
 | Choose Select and click an object | Show its handles. Drag to move or resize. |
 | Shift-click, Ctrl-click or Command-click | Add or remove a selection member. |
@@ -63,7 +65,7 @@ A pen cut previews locally and commits on release. Reload older tabs after updat
 
 Copied drawings stay in memory in the current board tab until you leave or refresh. Repeated pastes move diagonally by 24 screen pixels each time at a fixed zoom. Each paste must fit one batch of up to 500 objects and one 64 KiB message.
 
-- Draw freehand, rectangles, circles or ellipses, lines, arrows, text and sticky notes. Select and drag to move. Drag a handle to resize, double-click text to change it, or press Delete. Pan with the hand and zoom with the wheel or buttons. Export the drawing to PNG.
+- Draw freehand, rectangles, circles or ellipses, lines, arrows, text and sticky notes. Select and drag to move. Drag a handle to resize, double-click text to change it, or press Delete. Pan with the hand and zoom with the wheel or buttons. Use the download button beside Share to export the entire drawing or only selected objects as PNG, JPEG or a single-page PDF.
 - The dashboard lists owned and shared boards by latest activity. The owner can rename, delete, lock new joins, rotate credentials, change roles or revoke access. Changing a password preserves existing grants.
 - Editors can write and export. Viewers can pan, watch and export. The server enforces membership even for manually crafted requests. A removed account remains blocked until explicitly restored through the member API.
 - The UI tracks connected people, cursors, pending changes and the latest applied revision. Keep the tab open until changes are confirmed. Session storage holds a 30-minute bearer token. Sign in again after expiry.
@@ -143,7 +145,7 @@ npm test
 npm run build
 ```
 
-Local results included **9 PostgreSQL Pytest tests and 5 Vitest tests passed**, no failures or skips in the successful runs. Ruff, ESLint, type checking, production build and Nginx validation passed. Edge exercised 24 Swagger requests and three concurrent drawing sessions across both servers. A fourth user tested locking and isolation. Three Python CLI processes applied the same three committed revisions. Redis interruption and API failover were exercised locally. These are functional checks, not capacity measurements. See [commands and caveats](docs/testing.md).
+Local results included **10 PostgreSQL Pytest tests and 5 Vitest tests passed**, no failures or skips in the successful runs. Ruff, ESLint, type checking, production build and Nginx validation passed. Edge exercised 24 Swagger requests and three concurrent drawing sessions across both servers. A fourth user tested locking and isolation. Three Python CLI processes applied the same three committed revisions. Redis interruption and API failover were exercised locally. These are functional checks, not capacity measurements. See [commands and caveats](docs/testing.md).
 
 ## Configuration and boundaries
 

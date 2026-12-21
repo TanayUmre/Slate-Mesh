@@ -51,7 +51,9 @@ def register(name):
 
 def live(p, r):
     expect(p.locator(".status")).to_contain_text("Live", timeout=20000)
-    expect(p.locator(".status")).to_contain_text("r" + str(r) + " ·", timeout=12000)
+    expect(p.locator(".status")).to_have_attribute(
+        "data-revision", str(r), timeout=12000
+    )
 
 
 def start(p, tool, x, y):
@@ -124,7 +126,8 @@ with sync_playwright() as pwright:
     if not sqlite:
         a.screenshot(path="docs/editor.png")
     with a.expect_download() as download:
-        click(a, "Export PNG")
+        click(a, "Download board")
+        a.get_by_role("button", name="PNG", exact=True).click()
     assert download.value.path().stat().st_size > 1000
     click(a, "Share")
     a.get_by_label("lin" + suffix + " role").select_option("viewer")
